@@ -176,9 +176,17 @@ _HOARD_CACHE: dict[str, str] = {}
 
 
 def _repo_root() -> Optional[Path]:
-    """The tree that owns bin/fleet/agents-config.sh (found, never assumed)."""
+    """The tree that owns the agents-config resolver (found, never assumed)."""
     for cand in Path(__file__).resolve().parents:
-        if (cand / "bin" / "agents-config.sh").is_file():
+        if _resolver(cand):
+            return cand
+    return None
+
+
+def _resolver(root: Path) -> Optional[Path]:
+    """`bin/fleet/agents-config.sh`, or the flat `bin/` path older trees have."""
+    for cand in (root / "bin" / "fleet" / "agents-config.sh", root / "bin" / "agents-config.sh"):
+        if cand.is_file():
             return cand
     return None
 
@@ -223,7 +231,7 @@ def _hoard_default_model() -> str:
     model = ""
     root = _repo_root()
     if root:
-        script = root / "bin" / "agents-config.sh"
+        script = _resolver(root)
         try:
             model = subprocess.check_output(
                 ["bash", str(script), "default"], text=True,
