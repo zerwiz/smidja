@@ -301,6 +301,33 @@ class ActivityObserver:
         return self._in_compact
 
 
+def build_command(request: PiRequest, provider: str, model_id: str) -> list[str]:
+    """The argv of one agent turn.
+
+    The machine's own extensions are left out (`--no-extensions`): a worker runs
+    exactly the harness its roster declares, which still loads through `-e`. An
+    operator's extension can register a tool the project registers too (pi then
+    refuses to start), or hold the process open after the answer so the turn
+    never ends. SMIDJA_PI_SEAT_EXTENSIONS=1 loads them again.
+    """
+    cmd = [
+        PI_PATH, "-p", "--mode", "json",
+        "--provider", provider, "--model", model_id,
+        "--thinking", request.thinking,
+        "--session-id", request.session_id,
+        "--session-dir", request.session_dir,
+        "--system-prompt", request.system_prompt,
+    ]
+    if os.environ.get("SMIDJA_PI_SEAT_EXTENSIONS") != "1":
+        cmd.append("--no-extensions")
+    if request.tools:
+        cmd += ["--tools", ",".join(request.tools)]
+    for extension in request.extensions:
+        cmd += ["-e", extension]
+    cmd.append(request.prompt)
+    return cmd
+
+
 def run(request: PiRequest, on_event: Optional[Callable[[dict], None]] = None,
         on_spawn: Optional[Callable[[int], None]] = None,
         on_exit: Optional[Callable[[int], None]] = None) -> PiResult:
@@ -311,19 +338,7 @@ def run(request: PiRequest, on_event: Optional[Callable[[dict], None]] = None,
     to hunt for in `ps` while the run sits there.
     """
     provider, model_id = resolve_model(request.model)
-    cmd = [
-        PI_PATH, "-p", "--mode", "json",
-        "--provider", provider, "--model", model_id,
-        "--thinking", request.thinking,
-        "--session-id", request.session_id,
-        "--session-dir", request.session_dir,
-        "--system-prompt", request.system_prompt,
-    ]
-    if request.tools:
-        cmd += ["--tools", ",".join(request.tools)]
-    for extension in request.extensions:
-        cmd += ["-e", extension]
-    cmd.append(request.prompt)
+    cmd = build_command(request, provider, model_id)
 
     raw_path = Path(request.raw_output_path)
     raw_path.parent.mkdir(parents=True, exist_ok=True)
