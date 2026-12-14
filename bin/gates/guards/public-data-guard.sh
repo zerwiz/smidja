@@ -14,7 +14,10 @@
 #
 # Exit: 0 clean · 1 findings · 2 usage.
 set -u
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+export YMIR_GUARD_ROOT="$ROOT"
 
 # SCOPED (plan 243 §3, part B · 2026-11-11). This is the ward whose whole-tree walk made the
 # pre-push slow — 5,476 files, 22.5 s, and the answer for 5,475 of them could not have changed.
@@ -31,9 +34,9 @@ args=("$@")
 # --full, or a person running the ward by hand) every line is judged, which is the binding gate.
 base="${YMIR_GUARD_BASE:-}"
 if [ -n "$base" ] && [ "${#args[@]}" -gt 0 ]; then
-  exec python3 "$ROOT/bin/gates/guards/public-guard.py" --added "$base" "${args[@]}"
+  exec python3 "$HERE/public-guard.py" --added "$base" "${args[@]}"
 fi
 if [ "${#args[@]}" -gt 0 ]; then
-  exec python3 "$ROOT/bin/gates/guards/public-guard.py" "${args[@]}"
+  exec python3 "$HERE/public-guard.py" "${args[@]}"
 fi
-exec python3 "$ROOT/bin/gates/guards/public-guard.py" --tree
+exec python3 "$HERE/public-guard.py" --tree

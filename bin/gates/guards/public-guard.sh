@@ -19,6 +19,9 @@
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WARD="$HERE/public-guard.py"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+export YMIR_GUARD_ROOT="$ROOT"
 [ -r "$WARD" ] || { printf 'public-guard: %s is missing\n' "$WARD" >&2; exit 2; }
 
 args=()

@@ -40,7 +40,9 @@ _root() {
   done
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 }
-ROOT="${YMIR_GUARD_ROOT:-$(_root)}"
+CODE="$(_root)"   # the ward's own tree FIRST: its libraries never come from the repository judged
+ROOT="${YMIR_GUARD_ROOT:-$CODE}"
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 cd "$ROOT" 2>/dev/null || { printf 'identity-guard: cannot enter %s\n' "$ROOT" >&2; exit 2; }
 
 mode="--check"; base=""
@@ -56,8 +58,8 @@ while [ $# -gt 0 ]; do
 done
 
 HOUSE_DOMAINS=""  # the domains THIS operator calls his own — read from his home, never spelled here
-if [ -r "$ROOT/bin/vault/hoard-lib.sh" ]; then
-  . "$ROOT/bin/vault/hoard-lib.sh" 2>/dev/null || true
+if [ -r "$CODE/bin/vault/hoard-lib.sh" ]; then
+  . "$CODE/bin/vault/hoard-lib.sh" 2>/dev/null || true
   command -v ymir_house_domains >/dev/null 2>&1 && ymir_house_domains HOUSE_DOMAINS 2>/dev/null || true
 fi
 
