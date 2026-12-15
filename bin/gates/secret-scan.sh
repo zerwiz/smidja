@@ -42,7 +42,8 @@
 #   YMIR_HOME             the operator's home (resolved by bin/vault/hoard-lib.sh)
 #   YMIR_SECRET_SCAN_OUT  where the generated config is written
 #                         (default <home>/state/gitleaks/gitleaks.toml)
-#   YMIR_GITLEAKS         the gitleaks binary (default: `gitleaks` on PATH)
+#   YMIR_GITLEAKS         the gitleaks binary (default: the pinned one in ~/.local/bin, or
+#                         $YMIR_GITLEAKS_DIR, else `gitleaks` on PATH)
 #   YMIR_SECRET_SCAN_CONFIG  a config to use exactly as given (the pre-commit hook names
 #                         the shared `.gitleaks.toml`, so a commit is judged on shapes)
 #
@@ -152,12 +153,19 @@ $(deny_entries)
 EOF
 }
 
-gitleaks_bin() { printf '%s' "${YMIR_GITLEAKS:-gitleaks}"; }
+# The pinned binary first (bin/engine/gitleaks_ensure.py): a unit or an ssh command has no
+# ~/.local/bin on its PATH, and a scan that cannot see the binary scans nothing.
+gitleaks_bin() {
+  local pinned="${YMIR_GITLEAKS_DIR:-${HOME:-}/.local/bin}/gitleaks"
+  if [ -n "${YMIR_GITLEAKS:-}" ]; then printf '%s' "$YMIR_GITLEAKS"
+  elif [ -x "$pinned" ]; then printf '%s' "$pinned"
+  else printf 'gitleaks'; fi
+}
 
 require_gitleaks() {
   command -v "$(gitleaks_bin)" >/dev/null 2>&1 && return 0
   printf 'secret-scan: gitleaks is not on PATH — nothing was scanned.\n' >&2
-  printf 'secret-scan: fetch the one binary from github.com/gitleaks/gitleaks/releases,\n' >&2
+  printf 'secret-scan: install the pinned one: python3 bin/engine/gitleaks_ensure.py ensure\n' >&2
   printf 'secret-scan: or name one with YMIR_GITLEAKS=/path/to/gitleaks.\n' >&2
   exit 3
 }
@@ -209,7 +217,7 @@ case "$CMD" in
   status)
     require_gitleaks
     printf 'secret_scan[7]{fact,value}:\n'
-    printf '  "gitleaks","%s"\n' "$("$(gitleaks_bin)" version 2>/dev/null | head -n1)"
+    printf '  "gitleaks","%s at %s"\n' "$("$(gitleaks_bin)" version 2>/dev/null | head -n1)" "$(command -v "$(gitleaks_bin)")"
     printf '  "shared rules","%s"\n' "$BASE_CONFIG"
     if [ -n "$(deny_sources)" ]; then
       printf '  "deny list","%s"\n' "$(deny_sources | head -n1)"

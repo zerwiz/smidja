@@ -28,6 +28,9 @@ _root() {
   printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 }
 ROOT="$(_root)"
+CODE="$ROOT"   # the ward's own tree: its libraries; ROOT becomes the repository judged
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
+cd "$ROOT" || exit 2
 
 case "${1-}" in
   -v|-V|--version) printf '%s\n' "$VERSION"; exit 0 ;;
@@ -38,10 +41,10 @@ esac
 
 # The vault (Rule 07: env → hoard-lib → the one documented default).
 _home=""
-[ -r "$ROOT/bin/vault/hoard-lib.sh" ] && . "$ROOT/bin/vault/hoard-lib.sh"
+[ -r "$CODE/bin/vault/hoard-lib.sh" ] && . "$CODE/bin/vault/hoard-lib.sh"
 # The platform shim: `sha256sum` is GNU-only, `shasum -a 256` is BSD (RULES/05, 2026-11-02).
-[ -r "$ROOT/bin/fleet/ymir-platform.sh" ] || { printf 'vault-guard: the platform shim is missing — %s\n' "$ROOT/bin/fleet/ymir-platform.sh" >&2; exit 2; }
-. "$ROOT/bin/fleet/ymir-platform.sh"
+[ -r "$CODE/bin/fleet/ymir-platform.sh" ] || { printf 'vault-guard: the platform shim is missing — %s\n' "$CODE/bin/fleet/ymir-platform.sh" >&2; exit 2; }
+. "$CODE/bin/fleet/ymir-platform.sh"
 command -v ymir_home_root >/dev/null 2>&1 && ymir_home_root _home
 [ -n "$_home" ] || _home="${YMIR_HOME:-}"
 VAULT_MNT="${YMIR_VAULT_MNT:-$HOME/Vault}"

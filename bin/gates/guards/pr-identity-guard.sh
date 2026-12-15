@@ -4,6 +4,12 @@
 #   pr-identity-guard.sh <pr-number>        # locally, through gh
 #   pr-identity-guard.sh --ci               # in the workflow, through GITHUB_EVENT_PATH
 #
+# WHICH REPOSITORY THE NUMBER NAMES (2026-12-10, judge of #1039). `gh pr view 7` is answered by the
+# clone this shell stands in, so a caller that held the number of another repository's pull request
+# judged the same-numbered one here — or, when that number did not exist, read an empty body and said
+# `OK`. The ward now takes GH_REPO=<owner>/<repo> and passes it as -R, and ONE read answers for the
+# whole verdict: a pull request gh cannot read is NOT CHECKED (exit 3) with the reason said, never clean.
+#
 # WHAT IT JUDGES (and always has): what a pull request PUBLISHES — a maker's name in its title
 # or body (RULES/53), an address, a mailbox, a pane id, a credential, a concrete home path
 # (RULES/04). Those refusals stand, because a body is public the moment it is opened.
@@ -17,11 +23,13 @@
 # disagreement between the body's `agent:` and the branch is a NOTE, never a refusal — the branch
 # and the commits are the authority; the body is a description of them.
 #
-# Exit: 0 judged clean · 1 refused · 2 usage.
+# Exit: 0 judged clean · 1 refused · 2 usage · 3 NOT CHECKED (the pull request could not be read).
 set -uo pipefail
 source "$(dirname "$0")/../../forge/pr-patterns.sh"
 _root() { local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; while [ "$d" != "/" ]; do [ -d "$d/.pi" ] && [ -d "$d/RULES" ] && { printf '%s' "$d"; return 0; }; d="$(dirname "$d")"; done; printf '%s' "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"; }
-ROOT="${YMIR_GUARD_ROOT:-$(_root)}"
+CODE="$(_root)"   # the ward's own tree FIRST: its libraries never come from the repository judged
+ROOT="${YMIR_GUARD_ROOT:-$CODE}"
+_t="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/target.py" "$ROOT" "$@")" || exit 2; eval "$_t"
 cd "$ROOT" 2>/dev/null || true
 
 mode="local"; pr=""
@@ -75,13 +83,46 @@ PY
   fi
 else
   [ -z "$pr" ] && { echo "usage: pr-identity-guard.sh <pr-number> [--ci]" >&2; exit 2; }
-  body=$(gh pr view "$pr" --json body -q .body 2>/dev/null)
-  branch=$(gh pr view "$pr" --json headRefName -q .headRefName 2>/dev/null)
-  title=$(gh pr view "$pr" --json title -q .title 2>/dev/null)
-  base=$(gh pr view "$pr" --json baseRefName -q .baseRefName 2>/dev/null)
-  commits=$(gh pr view "$pr" --json commits -q '.commits|length' 2>/dev/null)
-  author=$(gh pr view "$pr" --json author -q .author.login 2>/dev/null)
-  head_sha=$(gh pr view "$pr" --json headRefOid -q .headRefOid 2>/dev/null)
+  # ONE READ, AND ITS EXIT CODE IS THE ANSWER (2026-12-10). Seven separate `gh pr view` calls meant a
+  # failure left a field empty and an unreadable pull request passed for a clean one — the ward said OK
+  # about a body it never saw. The read names the repository when GH_REPO does, so the number is answered
+  # where the caller meant it to be answered.
+  where="${GH_REPO:+$GH_REPO#}$pr"
+  if ! command -v gh >/dev/null 2>&1; then
+    printf 'pr-identity-guard: not checked — no gh on this machine, so %s was not read\n' "$where" >&2; exit 3
+  fi
+  _gargs=(pr view "$pr")
+  [ -n "${GH_REPO:-}" ] && _gargs+=(-R "$GH_REPO")
+  _json="$(gh "${_gargs[@]}" --json body,headRefName,title,baseRefName,commits,author,headRefOid 2>/dev/null)"; _rc=$?
+  if [ "$_rc" != 0 ] || [ -z "$_json" ]; then
+    printf 'pr-identity-guard: not checked — gh could not read %s (exit %s); an unread body is never a clean one\n' "$where" "$_rc" >&2; exit 3
+  fi
+  _ev="$(printf '%s' "$_json" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+c = d.get("commits")
+for k, v in (("body", d.get("body") or ""), ("branch", d.get("headRefName") or ""),
+             ("title", d.get("title") or ""), ("base", d.get("baseRefName") or ""),
+             ("commits", len(c) if isinstance(c, list) else (c if c else "")),
+             ("author", (d.get("author") or {}).get("login") or ""),
+             ("head_sha", d.get("headRefOid") or "")):
+    print(str(k) + chr(9) + str(v).replace(chr(10), chr(92) + "n"))
+' 2>/dev/null)"
+  if [ -z "$_ev" ]; then
+    printf 'pr-identity-guard: not checked — the answer for %s could not be parsed\n' "$where" >&2; exit 3
+  fi
+  _get() { printf '%s\n' "$_ev" | awk -F'\t' -v k="$1" '$1==k {sub(/^[^\t]*\t/,""); printf "%s", $0; exit}'; }
+  body="$(_get body | sed 's/\\n/\n/g')"
+  branch="$(_get branch)"
+  title="$(_get title)"
+  base="$(_get base)"
+  commits="$(_get commits)"
+  author="$(_get author)"
+  head_sha="$(_get head_sha)"
+  # a number gh answers with an EMPTY title and branch is not a pull request anyone can judge
+  if [ -z "$title" ] && [ -z "$branch" ]; then
+    printf 'pr-identity-guard: not checked — %s answered with no title and no branch; an unread body is never a clean one\n' "$where" >&2; exit 3
+  fi
 fi
 
 # the title is prose too — the same matcher as the body (RULES/53)

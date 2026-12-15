@@ -339,7 +339,15 @@ def added_lines(root: Path, base: str, rel: str) -> set[int] | None:
 def main(argv: list[str]) -> int:
     # The checkout the ward judges. YMIR_GUARD_ROOT exists so a test can plant a tree and prove the
     # ward BITES on it (the same door every other ward already answers to); production never sets it.
-    root = Path(os.environ.get("YMIR_GUARD_ROOT") or Path(__file__).resolve().parents[3])
+    # The checkout judged: --repo, else YMIR_GUARD_ROOT, else the repository this is run in (target.py).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import target
+    try:
+        top, argv, _ = target.resolve(str(Path(__file__).resolve().parents[3]), argv)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    root = Path(top)
     words = operator_words(root)
     home = os.environ.get("YMIR_HOME", "")
     strict = "--strict-names" in argv or os.environ.get("YMIR_PUBLIC_GUARD_STRICT") == "1"
